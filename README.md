@@ -51,7 +51,7 @@ so in the report.
 | Generic SQLite (field mapping) | ✅ |
 | JSONL export | ✅ |
 | mem0 (history.db / JSON export) | ✅ |
-| SillyTavern | planned |
+| SillyTavern (chat JSONL + World Info) | ✅ |
 
 ## Principles
 

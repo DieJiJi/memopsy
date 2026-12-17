@@ -11,6 +11,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from memopsy.detectors.core import _jaccard, _ngrams
@@ -155,3 +156,33 @@ def render_diff_markdown(old: dict, new: dict, diff: dict) -> str:
     section("快被遗忘的", diff["fading"], new)
     section("消失的", diff["removed"], old)
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- prune plan
+def build_prune_plan(findings: list[Finding], source: str) -> dict:
+    """Declarative prune plan: reviewed by a human first, executed later
+    through host APIs (write level 1). Inferred findings are never
+    marked auto-executable."""
+    actions = []
+    for f in findings:
+        if not f.uids or f.suggested_action in ("none", "review"):
+            continue
+        actions.append({
+            "action": f.suggested_action,
+            "uids": list(f.uids),
+            "category": f.category,
+            "reason": f.title,
+            "confidence": f.confidence,
+            "auto_executable": bool(
+                f.confidence and f.confidence >= 0.9
+                and f.category == "injection_residue"),
+            "requires_human_review": True,
+        })
+    return {
+        "memopsy_plan_version": 1,
+        "source": source,
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "write_level": 0,
+        "note": "声明式计划：先人工复核，执行走宿主官方 API，执行前自动快照备份",
+        "actions": actions,
+    }

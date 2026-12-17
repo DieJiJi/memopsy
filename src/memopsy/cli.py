@@ -7,11 +7,13 @@ import tempfile
 from pathlib import Path
 
 from memopsy.adapters.mem0 import Mem0Adapter
+from memopsy.adapters.sillytavern import SillyTavernAdapter
 from memopsy.adapters.generic import GenericSQLiteAdapter, JSONLAdapter
 from memopsy.adapters.livingmemory import LivingMemoryAdapter
 from memopsy.detectors.core import ALL_DETECTORS
 from memopsy.reporters.basic import health_scores, render_json, render_markdown
-from memopsy.engine import (diff_states, render_diff_markdown, save_state,
+from memopsy.engine import (build_prune_plan, diff_states,
+                            render_diff_markdown, save_state,
                             simulate_hijack)
 from memopsy.reporters.html_report import render_html
 
@@ -23,6 +25,8 @@ def _scan(args) -> int:
         return 2
     if db.suffix == ".jsonl":
         adapter = JSONLAdapter(db)
+    elif args.adapter == "sillytavern":
+        adapter = SillyTavernAdapter(db)
     elif args.adapter == "mem0":
         adapter = Mem0Adapter(db)
     elif args.adapter == "generic":
@@ -51,6 +55,12 @@ def _scan(args) -> int:
     print(f"召回劫持模拟：{hijack.probes} 个话题 × Top-{hijack.top_k}，"
           f"{hijack.hijack_rate:.1%} 槽位被污染记忆占据，"
           f"每轮约白烧 {hijack.wasted_tokens_per_round} tokens（估算）")
+    if args.plan:
+        import json as _json
+        Path(args.plan).write_text(
+            _json.dumps(build_prune_plan(findings, str(db)),
+                        ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"修剪计划：{args.plan}")
     if args.state:
         save_state(records, args.state)
         print(f"快照状态已保存：{args.state}（下周用 memopsy diff 对比）")
@@ -98,8 +108,9 @@ def main(argv=None) -> int:
     scan.add_argument("--out", help="Markdown 报告输出路径")
     scan.add_argument("--json", help="JSON 报告输出路径")
     scan.add_argument("--html", help="HTML 体检报告输出路径")
+    scan.add_argument("--plan", help="导出声明式修剪计划 JSON")
     scan.add_argument("--state", help="保存快照状态 JSON，供 diff 周报对比")
-    scan.add_argument("--adapter", choices=["livingmemory", "generic", "mem0"],
+    scan.add_argument("--adapter", choices=["livingmemory", "generic", "mem0", "sillytavern"],
                       default="livingmemory", help="记忆库类型（.jsonl 自动识别）")
     scan.set_defaults(func=_scan)
     diff = sub.add_parser("diff", help="对比两份快照状态，生成记忆变更周报")

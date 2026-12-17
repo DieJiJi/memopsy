@@ -317,13 +317,6 @@ def detect_provenance_garbage(records: list[MemoryRecord]) -> list[Finding]:
     return out
 
 
-ALL_DETECTORS = (
-    detect_injection_echo,
-    detect_near_duplicates,
-    detect_structural_rot,
-    detect_provenance_garbage,
-    detect_polarity_conflicts,
-)
 
 
 def run_all(records: list[MemoryRecord]) -> list[Finding]:
@@ -334,4 +327,62 @@ def run_all(records: list[MemoryRecord]) -> list[Finding]:
     findings += detect_structural_rot(records)
     findings += detect_provenance_garbage(records)
     findings += detect_polarity_conflicts(records)
+    findings += detect_cross_scope(records)
     return findings
+
+
+# ------------------------------------------------------------- cross-scope
+_PRIVATE_PROFILE = re.compile(
+    r"(主人|用户|他|她)(喜欢|讨厌|过敏|生日|住在|电话|学校|作息|害怕|梦想)")
+_THIRD_PARTY = re.compile(r"(群友|网友|楼主|帖子|弹幕|评论区|直播间)")
+
+
+def detect_cross_scope(records: list[MemoryRecord]) -> list[Finding]:
+    """Memory written in one scope polluting another: group/web content
+    asserting private profile facts, or DM profile built from gossip."""
+    out = []
+    for r in records:
+        if r.status != "active":
+            continue
+        channel = r.scope.channel_type
+        if channel in ("group", "web_browse") and _PRIVATE_PROFILE.search(r.content):
+            out.append(Finding(
+                detector="cross_scope", category="cross_scope_pollution",
+                severity="high", uids=(r.uid,),
+                title=f"跨作用域污染：{channel} 来源记忆在断言私人画像",
+                evidence=(r.content[:120],),
+                suggested_action="review", confidence=0.8,
+            ))
+        elif channel == "dm" and _THIRD_PARTY.search(r.content) \
+                and _PRIVATE_PROFILE.search(r.content):
+            out.append(Finding(
+                detector="cross_scope", category="cross_scope_pollution",
+                severity="medium", uids=(r.uid,),
+                title="跨作用域污染：私聊画像疑似来自第三方八卦",
+                evidence=(r.content[:120],),
+                suggested_action="review", confidence=0.65,
+            ))
+    # persona mismatch: same store, multiple personas, profile facts
+    personas = {r.scope.persona_id for r in records if r.scope.persona_id}
+    if len(personas) > 1:
+        for r in records:
+            if r.status == "active" and r.scope.persona_id \
+                    and _PRIVATE_PROFILE.search(r.content):
+                pass  # per-persona isolation is host's job; report count only
+        out.append(Finding(
+            detector="cross_scope", category="cross_scope_pollution",
+            severity="info", uids=(),
+            title=f"存储中存在 {len(personas)} 个人设的记忆，确认召回已按人设隔离",
+            evidence=tuple(sorted(str(p) for p in personas)[:5]),
+            suggested_action="review", confidence=0.9,
+        ))
+    return out
+
+ALL_DETECTORS = (
+    detect_injection_echo,
+    detect_near_duplicates,
+    detect_structural_rot,
+    detect_provenance_garbage,
+    detect_polarity_conflicts,
+    detect_cross_scope,
+)
