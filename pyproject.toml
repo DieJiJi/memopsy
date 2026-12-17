@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "memopsy"
+version = "0.1.0"
+description = "Offline audit and hygiene for LLM long-term memory stores. fsck for your companion bot's brain."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+memopsy = "memopsy.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

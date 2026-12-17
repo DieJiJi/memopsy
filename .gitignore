@@ -1,0 +1,4 @@
+lm-snapshot.db*
+__pycache__/
+*.pyc
+.memopsy/
