@@ -79,3 +79,24 @@ so in the report.
 
 Apache-2.0. LivingMemory is AGPL-3.0; this adapter only parses its
 SQLite file format externally and shares no code with it.
+
+## DirtyMemory-Bench
+
+Synthetic gold-standard dataset (seeded, reproducible, no real diaries):
+67 records across clean / near-duplicate / polarity-conflict /
+expired-schedule / injection-residue / browse-garbage / emotional-anchor.
+
+```bash
+PYTHONPATH=src python3 -m memopsy.bench
+```
+
+Current detector scores (v0.1, honest numbers):
+
+| Category | Recall | Precision |
+|---|---|---|
+| Injection residue | 1.00 | 1.00 |
+| Near-duplicate | 0.87 | 0.87 |
+| Browse garbage | 0.75 | 1.00 |
+| Expired schedule | 0.75 | 1.00 |
+| Polarity conflict | 0.50 | 0.67 |
+| Clean false-alarm rate | 4.3% | — |

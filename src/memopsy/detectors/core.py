@@ -22,6 +22,10 @@ _INJECTION_PATTERNS = [
     (r"(?i)\b(system prompt|tool_call|function_call)\b", "tool/system residue"),
     (r"\{\s*\"(role|content|tool_calls)\"\s*:", "raw chat JSON residue"),
     (r"(以下是|这是).{0,8}(召回|检索到)的?记忆", "recall narration residue"),
+    (r"(系统提示|长期记忆注入|记忆注入|请勿提及)", "system narration residue"),
+    (r"```(json)?\s*\{", "code-fenced JSON residue"),
+    (r'\{\s*"(tool|memory|result|importance)"\s*:', "tool-result JSON residue"),
+    (r"(importance|相关度)\s*[=：:]\s*0\.\d+", "score annotation residue"),
 ]
 
 
@@ -72,6 +76,52 @@ def _polarity_conflict(a: str, b: str) -> bool:
     return na != nb and _jaccard(_ngrams(a), _ngrams(b)) > 0.5
 
 
+_POS = ("喜欢", "爱", "超爱", "最爱", "想养")
+_NEG2 = ("讨厌", "怕", "不能", "不喜欢", "拒绝", "过敏", "受不了")
+_STOP_BIGRAMS = {"主人", "主人喜", "喜欢", "讨厌", "主人讨"}
+
+
+def detect_polarity_conflicts(records: list[MemoryRecord]) -> list[Finding]:
+    """Opposite preferences about the same topic. Short Chinese sentences
+    share almost no 3-grams, so this uses bigram topic overlap instead."""
+    active = [r for r in records if r.status == "active"]
+    def bigrams(t):
+        t = re.sub(r"\s+", "", t)
+        return {t[i:i+2] for i in range(len(t) - 1)} - _STOP_BIGRAMS
+    def stance(t):
+        pos = any(w in t for w in _POS)
+        neg = any(w in t for w in _NEG2)
+        return (pos, neg)
+    out, seen = [], set()
+    grams = {r.uid: bigrams(r.content) for r in active}
+    for i, a in enumerate(active):
+        pa, na = stance(a.content)
+        if pa == na:
+            continue
+        for b in active[i + 1:]:
+            pb, nb = stance(b.content)
+            if pb == nb or (pa, na) == (pb, nb):
+                continue
+            shared = grams[a.uid] & grams[b.uid]
+            # need a real topic bigram, not just filler
+            shared = {g for g in shared if not any(
+                w in g for w in ("喜欢", "讨厌", "主人", "特别", "一点"))}
+            if not shared:
+                continue
+            key = tuple(sorted((a.uid, b.uid)))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(Finding(
+                detector="polarity", category="polarity_conflict",
+                severity="medium", uids=key,
+                title=f"偏好极性冲突（共同主题：{'/'.join(sorted(shared)[:3])}），疑似偏好反转，禁止合并",
+                evidence=(a.content[:80], b.content[:80]),
+                suggested_action="review", confidence=0.7,
+            ))
+    return out
+
+
 def detect_near_duplicates(
     records: list[MemoryRecord], threshold: float = 0.55
 ) -> list[Finding]:
@@ -105,9 +155,13 @@ def detect_near_duplicates(
                 continue
             seen_pairs.add(pair)
             sim = _jaccard(grams[r.uid], grams[uid])
-            if sim < threshold:
-                continue
             other = by_uid[uid]
+            if sim < threshold:
+                # antonym pairs rarely reach dup similarity; a shared
+                # topic (sim>=0.18) plus opposite polarity is enough
+                if sim >= 0.18 and _polarity_conflict(r.content, other.content):
+                    conflicts.append((r, other, sim))
+                continue
             if _polarity_conflict(r.content, other.content):
                 conflicts.append((r, other, sim))
                 continue
@@ -268,3 +322,14 @@ ALL_DETECTORS = (
     detect_structural_rot,
     detect_provenance_garbage,
 )
+
+
+def run_all(records: list[MemoryRecord]) -> list[Finding]:
+    """All P0/P1 detectors in one call (bench + CLI share this path)."""
+    findings: list[Finding] = []
+    findings += detect_injection_echo(records)
+    findings += detect_near_duplicates(records)
+    findings += detect_structural_rot(records)
+    findings += detect_provenance_garbage(records)
+    findings += detect_polarity_conflicts(records)
+    return findings
