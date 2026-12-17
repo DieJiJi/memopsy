@@ -50,7 +50,8 @@ so in the report.
 | LivingMemory (AstrBot) | ✅ read-only snapshot |
 | Generic SQLite (field mapping) | ✅ |
 | JSONL export | ✅ |
-| mem0 / SillyTavern | planned |
+| mem0 (history.db / JSON export) | ✅ |
+| SillyTavern | planned |
 
 ## Principles
 

@@ -6,6 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from memopsy.adapters.mem0 import Mem0Adapter
 from memopsy.adapters.generic import GenericSQLiteAdapter, JSONLAdapter
 from memopsy.adapters.livingmemory import LivingMemoryAdapter
 from memopsy.detectors.core import ALL_DETECTORS
@@ -22,6 +23,8 @@ def _scan(args) -> int:
         return 2
     if db.suffix == ".jsonl":
         adapter = JSONLAdapter(db)
+    elif args.adapter == "mem0":
+        adapter = Mem0Adapter(db)
     elif args.adapter == "generic":
         adapter = GenericSQLiteAdapter(db)
     else:
@@ -33,12 +36,18 @@ def _scan(args) -> int:
     for detector in ALL_DETECTORS:
         findings.extend(detector(records))
     scores = health_scores(records, findings)
+    hijack = simulate_hijack(records, findings)
+    scores.update({
+        "hijack_rate": hijack.hijack_rate,
+        "hijack_wasted_tokens": hijack.wasted_tokens_per_round,
+        "hijack_probes": hijack.probes,
+        "hijack_top_k": hijack.top_k,
+    })
     print(f"扫描完成：{scores['records_total']} 条记忆"
           f"（活跃 {scores['records_active']}），"
           f"发现 {len(findings)} 项，被标记占比 {scores['flagged_ratio']:.1%}")
     print(f"纯净度 {scores['purity']} · 去重度 {scores['dedup']} · "
           f"一致性 {scores['consistency']}")
-    hijack = simulate_hijack(records, findings)
     print(f"召回劫持模拟：{hijack.probes} 个话题 × Top-{hijack.top_k}，"
           f"{hijack.hijack_rate:.1%} 槽位被污染记忆占据，"
           f"每轮约白烧 {hijack.wasted_tokens_per_round} tokens（估算）")
@@ -90,7 +99,7 @@ def main(argv=None) -> int:
     scan.add_argument("--json", help="JSON 报告输出路径")
     scan.add_argument("--html", help="HTML 体检报告输出路径")
     scan.add_argument("--state", help="保存快照状态 JSON，供 diff 周报对比")
-    scan.add_argument("--adapter", choices=["livingmemory", "generic"],
+    scan.add_argument("--adapter", choices=["livingmemory", "generic", "mem0"],
                       default="livingmemory", help="记忆库类型（.jsonl 自动识别）")
     scan.set_defaults(func=_scan)
     diff = sub.add_parser("diff", help="对比两份快照状态，生成记忆变更周报")

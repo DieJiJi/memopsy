@@ -84,7 +84,8 @@ _STOP_BIGRAMS = {"主人", "主人喜", "喜欢", "讨厌", "主人讨"}
 def detect_polarity_conflicts(records: list[MemoryRecord]) -> list[Finding]:
     """Opposite preferences about the same topic. Short Chinese sentences
     share almost no 3-grams, so this uses bigram topic overlap instead."""
-    active = [r for r in records if r.status == "active"]
+    active = [r for r in records if r.status == "active"
+              and len(r.content) <= 120]  # summaries mention everything
     def bigrams(t):
         t = re.sub(r"\s+", "", t)
         return {t[i:i+2] for i in range(len(t) - 1)} - _STOP_BIGRAMS
@@ -321,6 +322,7 @@ ALL_DETECTORS = (
     detect_near_duplicates,
     detect_structural_rot,
     detect_provenance_garbage,
+    detect_polarity_conflicts,
 )
 
 

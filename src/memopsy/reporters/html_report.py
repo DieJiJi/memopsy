@@ -378,6 +378,24 @@ def render_html(
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     health_cards_html = _render_health_cards(score_map)
+    hijack_html = ""
+    if score_map.get("hijack_rate") is not None:
+        rate = float(score_map["hijack_rate"])
+        wasted = int(score_map.get("hijack_wasted_tokens", 0))
+        probes = int(score_map.get("hijack_probes", 0))
+        top_k = int(score_map.get("hijack_top_k", 5))
+        color = "#ef4444" if rate >= 0.25 else ("#f59e0b" if rate >= 0.1 else "#22c55e")
+        hijack_html = (
+            '<div style="border:1px solid ' + color + ';background:rgba(0,0,0,0.25);'
+            'border-radius:12px;padding:16px 20px;margin-bottom:20px">'
+            '<div style="font-size:15px;color:#94a3c8">召回劫持模拟'
+            f'（{probes} 个话题 × Top-{top_k}，估算）</div>'
+            f'<div style="font-size:30px;font-weight:700;color:{color}">'
+            f'{rate:.1%} 的召回槽位被污染记忆占据</div>'
+            f'<div style="color:#e6ecff">每轮对话约白烧 {wasted} tokens 在'
+            '刷帖八卦、过期日程与注入残片上，真正重要的记忆被挤出上下文。'
+            '</div></div>'
+        )
     summary_html = _render_summary_table(finding_list)
     findings_html = _render_findings_cards(finding_list, record_map)
     records_html = _render_records_section(record_list)
@@ -798,6 +816,7 @@ tfoot td {{
         </div>
         <button id="redactToggle" type="button" class="redact-btn" aria-pressed="false">一键脱敏：已关闭</button>
       </div>
+      {hijack_html}
       <div class="scores-grid">
         {health_cards_html}
       </div>
