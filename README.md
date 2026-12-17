@@ -29,10 +29,8 @@ no proxy in your write path, no API keys — and get a health report:
 ## Quickstart
 
 ```bash
-git clone https://github.com/DieJiJi/memopsy
-cd memopsy
-PYTHONPATH=src python3 -m memopsy.cli scan ./livingmemory.db \
-  --html report.html --out report.md --json report.json
+pip install memopsy
+memopsy scan ./livingmemory.db --html report.html
 ```
 
 Open `report.html` — a single self-contained file, works offline,
